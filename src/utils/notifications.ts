@@ -10,6 +10,7 @@ import {
   getClassReminderCandidates,
   isDateHoliday,
   generateAttendanceConfirmationCopy,
+  extractNotificationContentData,
   ClassReminderCandidate,
 } from '../domain/notifications';
 import { Haptics } from './haptics';
@@ -485,16 +486,11 @@ export async function handleNotificationResponse(
       }
     }
 
-    const data = (notification?.request?.content?.data || {}) as {
-      type?: string;
-      isExtra?: boolean;
-      sessionId?: string;
-      subjectId?: string;
-      subjectName?: string;
-      slotId?: string;
-      startTime?: string;
-      date?: string;
-    };
+    const data = extractNotificationContentData(
+      notification?.request?.content as
+        | (Notifications.NotificationContent & { dataString?: string })
+        | undefined
+    );
 
     const store = getStore().getState();
     const targetDate = data.date || getTodayDateString();
@@ -541,7 +537,7 @@ export async function handleNotificationResponse(
 
       // Compute fresh attendance statistics for the subject
       let statsSummary: { percentage: number; statusLabel: string } | undefined;
-      if (data.subjectId) {
+      if (success && data.subjectId) {
         const freshStore = getStore().getState();
         const subject = freshStore.subjects.find((s: Subject) => s.id === data.subjectId);
         if (subject) {
@@ -559,11 +555,12 @@ export async function handleNotificationResponse(
         }
       }
 
-      const { title: confirmTitle, body: confirmBody } = generateAttendanceConfirmationCopy(
-        displaySubject,
-        isPresent,
-        statsSummary
-      );
+      const { title: confirmTitle, body: confirmBody } = success
+        ? generateAttendanceConfirmationCopy(displaySubject, isPresent, statsSummary)
+        : {
+            title: 'Could not log attendance',
+            body: `No matching class found for ${displaySubject}.`,
+          };
 
       // 1. Immediately dismiss the previous interactive notification (with action buttons)
       if (notifId) {
@@ -579,7 +576,7 @@ export async function handleNotificationResponse(
             title: confirmTitle,
             body: confirmBody,
             sound: false,
-            color: isPresent ? '#3DDC84' : '#FF453A',
+            color: success ? (isPresent ? '#3DDC84' : '#FF453A') : '#FF453A',
             data: {
               type: 'ATTENDANCE_CONFIRMATION',
               date: targetDate,

@@ -301,6 +301,48 @@ export function getClassReminderCandidates(
   return candidates;
 }
 
+export interface NotificationPayloadData {
+  type?: string;
+  isExtra?: boolean;
+  sessionId?: string;
+  subjectId?: string;
+  subjectName?: string;
+  slotId?: string;
+  startTime?: string;
+  date?: string;
+}
+
+/**
+ * Extracts notification payload data from either `content.data` (mapped foreground responses)
+ * or `content.dataString` (raw Android TaskManager background bundles).
+ */
+export function extractNotificationContentData(content?: {
+  data?: unknown;
+  dataString?: unknown;
+} | null): NotificationPayloadData {
+  if (!content) return {};
+
+  if (content.data && typeof content.data === 'object' && !Array.isArray(content.data)) {
+    const record = content.data as Record<string, unknown>;
+    if (Object.keys(record).length > 0) {
+      return record as NotificationPayloadData;
+    }
+  }
+
+  if (typeof content.dataString === 'string' && content.dataString.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(content.dataString);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as NotificationPayloadData;
+      }
+    } catch {
+      return {};
+    }
+  }
+
+  return {};
+}
+
 /**
  * Formats the in-place silent confirmation notification when an attendance action is taken.
  * Strips action buttons and reports updated attendance statistics.

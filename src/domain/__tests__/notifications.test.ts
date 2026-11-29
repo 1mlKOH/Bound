@@ -7,6 +7,7 @@ import {
   getClassReminderCandidates,
   isDateHoliday,
   generateAttendanceConfirmationCopy,
+  extractNotificationContentData,
 } from '../notifications.ts';
 import type { Subject, SubjectStats, ScheduleSlot, Session } from '../../types/index.ts';
 
@@ -429,4 +430,45 @@ test('generateAttendanceConfirmationCopy provides clean fallback when stats are 
   const copy = generateAttendanceConfirmationCopy('Chemistry', true);
   assert.equal(copy.title, 'Chemistry · Marked Present ✓');
   assert.equal(copy.body, "Attendance updated for today's session");
+});
+
+test('extractNotificationContentData reads mapped content.data object when present', () => {
+  const extracted = extractNotificationContentData({
+    data: {
+      type: 'CLASS_REMINDER',
+      subjectId: 'sub-1',
+      subjectName: 'Physics',
+      slotId: 'slot-1',
+      date: '2026-11-29',
+    },
+  });
+  assert.equal(extracted.subjectId, 'sub-1');
+  assert.equal(extracted.subjectName, 'Physics');
+  assert.equal(extracted.slotId, 'slot-1');
+  assert.equal(extracted.date, '2026-11-29');
+});
+
+test('extractNotificationContentData parses Android TaskManager dataString JSON when data is missing', () => {
+  const extracted = extractNotificationContentData({
+    data: undefined,
+    dataString: JSON.stringify({
+      type: 'CLASS_REMINDER',
+      subjectId: 'sub-2',
+      subjectName: 'Data Structures',
+      sessionId: 'sess-9',
+      startTime: '14:00',
+      date: '2026-11-29',
+    }),
+  });
+  assert.equal(extracted.subjectId, 'sub-2');
+  assert.equal(extracted.subjectName, 'Data Structures');
+  assert.equal(extracted.sessionId, 'sess-9');
+  assert.equal(extracted.startTime, '14:00');
+  assert.equal(extracted.date, '2026-11-29');
+});
+
+test('extractNotificationContentData safely returns empty object for malformed or empty payloads', () => {
+  assert.deepEqual(extractNotificationContentData(null), {});
+  assert.deepEqual(extractNotificationContentData({ dataString: '{bad json' }), {});
+  assert.deepEqual(extractNotificationContentData({ data: {}, dataString: '' }), {});
 });
