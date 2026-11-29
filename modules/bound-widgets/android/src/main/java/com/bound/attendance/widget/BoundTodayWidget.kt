@@ -68,7 +68,7 @@ class BoundTodayWidget : GlanceAppWidget() {
             val amber = Color(0xFFFFB020)
             val rose = Color(0xFFFF6B72)
 
-            val openTodayIntent = boundDeepLinkIntent(context, "bound://today")
+            val openTodayIntent = boundDeepLinkIntent(context, "bound:///")
 
             Box(
                 modifier = GlanceModifier

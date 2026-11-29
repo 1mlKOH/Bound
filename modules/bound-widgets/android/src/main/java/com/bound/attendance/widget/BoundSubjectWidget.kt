@@ -729,7 +729,7 @@ class BoundSubjectWidget : GlanceAppWidget() {
 
     @Composable
     private fun EmptySubjectCard(context: Context, isDark: Boolean) {
-        val openToday = boundDeepLinkIntent(context, "bound://today")
+        val openToday = boundDeepLinkIntent(context, "bound:///")
         val bg = if (isDark) Color(0xFF1B1C21) else Color(0xFFFBFBFD)
         val textPrimary = if (isDark) Color(0xFFF5F5F7) else Color(0xFF111114)
         val textMuted = if (isDark) Color(0xFFA4A4B0) else Color(0xFF6E6E78)

@@ -43,7 +43,7 @@ internal fun handleGlanceCompositionError(
         val pendingIntent = PendingIntent.getActivity(
             context,
             appWidgetId,
-            boundDeepLinkIntent(context, "bound://today"),
+            boundDeepLinkIntent(context, "bound:///"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val views = RemoteViews(context.packageName, R.layout.bound_widget_error).apply {
