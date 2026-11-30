@@ -152,3 +152,70 @@ test('syncWidgetSnapshot recognizes holiday state and falls back safely without 
   const result = syncWidgetSnapshot([], [], holidays, baseSettings, false);
   assert.equal(typeof result, 'boolean');
 });
+
+test('buildWidgetSnapshot places unmarked sessions at the top and marked sessions below chronologically', () => {
+  const todayStr = getLocalTodayStr();
+  const subjects: Subject[] = [
+    {
+      id: 'sub-phy',
+      name: 'Physics',
+      code: 'PHY101',
+      color: '#3DDC84',
+      targetPct: null,
+      baselinePresent: 10,
+      baselineAbsent: 2,
+      startDate: null,
+      endDate: null,
+      archivedAt: null,
+      createdAt: '2026-01-01',
+    },
+  ];
+  const sessions: Session[] = [
+    {
+      id: 'ses-1',
+      subjectId: 'sub-phy',
+      slotId: 'slot-1',
+      date: todayStr,
+      startTime: '09:00',
+      endTime: '10:00',
+      status: 'present',
+      markedAt: '2026-11-30T09:05:00.000Z',
+    },
+    {
+      id: 'ses-2',
+      subjectId: 'sub-phy',
+      slotId: 'slot-2',
+      date: todayStr,
+      startTime: '11:00',
+      endTime: '12:00',
+      status: null,
+      markedAt: null,
+    },
+    {
+      id: 'ses-3',
+      subjectId: 'sub-phy',
+      slotId: 'slot-3',
+      date: todayStr,
+      startTime: '10:00',
+      endTime: '11:00',
+      status: null,
+      markedAt: null,
+    },
+    {
+      id: 'ses-4',
+      subjectId: 'sub-phy',
+      slotId: 'slot-4',
+      date: todayStr,
+      startTime: '08:00',
+      endTime: '09:00',
+      status: 'absent',
+      markedAt: '2026-11-30T08:05:00.000Z',
+    },
+  ];
+
+  const snapshot = buildWidgetSnapshot(subjects, sessions, [], baseSettings, true);
+  assert.deepEqual(
+    snapshot.sessions.map((s) => s.sessionId),
+    ['ses-3', 'ses-2', 'ses-4', 'ses-1']
+  );
+});

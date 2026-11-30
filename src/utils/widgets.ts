@@ -73,10 +73,15 @@ export function buildWidgetSnapshot(
     settings.globalTargetPct
   );
 
-  // Filter today's sessions, sorted chronologically by startTime
+  // Filter today's sessions: unmarked classes first, marked classes below, chronological within each group
   const todaySessions = sessions
     .filter((s) => s.date === todayStr)
-    .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+    .sort((a, b) => {
+      const aMarked = a.status !== null ? 1 : 0;
+      const bMarked = b.status !== null ? 1 : 0;
+      if (aMarked !== bMarked) return aMarked - bMarked;
+      return (a.startTime || '').localeCompare(b.startTime || '');
+    });
 
   const unmarkedCount = todaySessions.filter((s) => s.status === null).length;
 

@@ -351,6 +351,27 @@ object WidgetStorage {
         }
     }
 
+    private fun parseTimeMinutes(time12h: String): Int {
+        return try {
+            val trimmed = time12h.trim().uppercase(Locale.US)
+            val isPm = trimmed.endsWith("PM")
+            val isAm = trimmed.endsWith("AM")
+            val timePart = trimmed.removeSuffix("AM").removeSuffix("PM").trim()
+            val parts = timePart.split(":")
+            val rawHour = parts[0].trim().toInt()
+            val minute = if (parts.size > 1) parts[1].trim().toInt() else 0
+            val hour24 = if (isAm || isPm) {
+                val base = rawHour % 12
+                if (isPm) base + 12 else base
+            } else {
+                rawHour
+            }
+            hour24 * 60 + minute
+        } catch (_: Exception) {
+            0
+        }
+    }
+
     private fun applySubjectDeltas(
         snapshot: WidgetSnapshot,
         deltasBySubject: Map<String, Pair<Int, Int>>,
@@ -365,18 +386,23 @@ object WidgetStorage {
             }
         }
         val subjectById = updatedSubjects.associateBy { it.subjectId }
-        val syncedSessions = updatedSessions.map { ses ->
-            val sub = subjectById[ses.subjectId]
-            if (sub != null) {
-                ses.copy(
-                    percentage = sub.percentage,
-                    statusColor = tierToStatusColor(sub.tier),
-                    statusLabel = sub.statusLabel
-                )
-            } else {
-                ses
+        val syncedSessions = updatedSessions
+            .map { ses ->
+                val sub = subjectById[ses.subjectId]
+                if (sub != null) {
+                    ses.copy(
+                        percentage = sub.percentage,
+                        statusColor = tierToStatusColor(sub.tier),
+                        statusLabel = sub.statusLabel
+                    )
+                } else {
+                    ses
+                }
             }
-        }
+            .sortedWith(
+                compareBy<WidgetSessionItem> { if (it.status == null) 0 else 1 }
+                    .thenBy { parseTimeMinutes(it.startTime) }
+            )
         return snapshot.copy(
             unmarkedCount = syncedSessions.count { it.status == null },
             sessions = syncedSessions,
