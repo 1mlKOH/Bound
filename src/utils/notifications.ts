@@ -298,7 +298,6 @@ export async function syncScheduledNotifications(
               body,
               sound: true,
               color: '#1E9BFF',
-              categoryIdentifier: NOTIFICATION_CATEGORIES.CLASS_REMINDER,
               data: {
                 type: 'UNMARKED_CHECK',
                 date: dateStr,
@@ -661,7 +660,6 @@ export async function sendTestNotification(
         body: `You have 1 class left to mark today (${sampleSubject.name}). Tap to log your attendance.`,
         sound: true,
         color: '#1E9BFF',
-        categoryIdentifier: NOTIFICATION_CATEGORIES.CLASS_REMINDER,
         data: {
           type: 'UNMARKED_CHECK',
           date: today,

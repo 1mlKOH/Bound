@@ -20,6 +20,7 @@ import { useTheme, syncThemeWithSystem } from '../src/utils/theme';
 import {
   setupNotificationCategoriesAndChannels,
   handleNotificationResponse,
+  NOTIFICATION_ACTIONS,
 } from '../src/utils/notifications';
 import '../global.css';
 
@@ -78,9 +79,14 @@ export default function RootLayout() {
   useEffect(() => {
     setupNotificationCategoriesAndChannels();
 
-    // Check if app was launched via notification response from cold-start
+    // Check if app was launched via notification response from cold-start (body/view taps only;
+    // silent Present/Absent actions are already handled by BACKGROUND_NOTIFICATION_TASK)
     Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (response) {
+      if (
+        response &&
+        response.actionIdentifier !== NOTIFICATION_ACTIONS.MARK_PRESENT &&
+        response.actionIdentifier !== NOTIFICATION_ACTIONS.MARK_ABSENT
+      ) {
         handleNotificationResponse(response, router);
       }
     });
