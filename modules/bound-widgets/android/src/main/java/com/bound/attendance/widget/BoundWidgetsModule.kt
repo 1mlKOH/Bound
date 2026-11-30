@@ -53,6 +53,11 @@ class BoundWidgetsModule : Module() {
             return@Function WidgetStorage.isPro(context)
         }
 
+        Function("consumePendingActions") {
+            val context = appContext.reactContext ?: return@Function "[]"
+            return@Function WidgetStorage.consumePendingActionsJson(context)
+        }
+
         AsyncFunction("requestWidgetUpdate") {
             val context = appContext.reactContext ?: return@AsyncFunction false
             runBlocking {

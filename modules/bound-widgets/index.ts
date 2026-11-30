@@ -102,3 +102,24 @@ export async function pinSubjectWidget(subjectId: string = 'auto'): Promise<bool
     return false;
   }
 }
+
+export interface PendingWidgetAction {
+  sessionId: string;
+  status: 'present' | 'absent' | 'cancelled' | null;
+  markedAt: string | null;
+}
+
+export function consumePendingWidgetActions(): PendingWidgetAction[] {
+  if (!BoundWidgetsNative || typeof BoundWidgetsNative.consumePendingActions !== 'function') {
+    return [];
+  }
+  try {
+    const raw = BoundWidgetsNative.consumePendingActions();
+    if (typeof raw !== 'string' || !raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    console.warn('[BoundWidgets] Failed to consume pending widget actions:', err);
+    return [];
+  }
+}

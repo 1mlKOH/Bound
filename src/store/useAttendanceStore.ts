@@ -33,6 +33,7 @@ import {
   syncWidgetSnapshot,
   getWidgetProStatus,
   setWidgetProStatus,
+  consumePendingWidgetActions,
 } from '../utils/widgets';
 
 let notificationSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -67,6 +68,50 @@ const debouncedSyncWidget = (
     syncWidgetSnapshot(subjects, sessions, holidays, settings, isPro);
     widgetSyncTimer = null;
   }, 200);
+};
+
+/**
+ * Applies any pending attendance markings queued by native Android widgets into
+ * expo-sqlite and returns the reconciled session list.
+ */
+const reconcilePendingWidgetActions = (sessions: Session[]): Session[] => {
+  const pending = consumePendingWidgetActions();
+  if (pending.length === 0) return sessions;
+
+  const byId = new Map(pending.map((a) => [a.sessionId, a]));
+  let mutated = false;
+
+  const next = sessions.map((session) => {
+    const action = byId.get(session.id);
+    if (!action) return session;
+
+    const shouldApply =
+      !session.markedAt ||
+      !action.markedAt ||
+      action.markedAt >= session.markedAt ||
+      session.status !== action.status;
+
+    if (!shouldApply) return session;
+
+    try {
+      expoDb.runSync('UPDATE sessions SET status = ?, marked_at = ? WHERE id = ?', [
+        action.status,
+        action.status ? action.markedAt : null,
+        action.sessionId,
+      ]);
+      mutated = true;
+      return {
+        ...session,
+        status: action.status as AttendanceStatus,
+        markedAt: action.status ? action.markedAt : null,
+      };
+    } catch (e) {
+      console.warn('Failed to apply pending widget action:', e);
+      return session;
+    }
+  });
+
+  return mutated ? next : sessions;
 };
 
 interface AttendanceStoreState {
@@ -195,16 +240,18 @@ export const useAttendanceStore = create<AttendanceStoreState>((set, get) => ({
       const sessionsRaw = expoDb.getAllSync<any>(
         'SELECT * FROM sessions ORDER BY start_time ASC'
       );
-      const sessions: Session[] = sessionsRaw.map((r) => ({
-        id: r.id,
-        subjectId: r.subject_id,
-        slotId: r.slot_id,
-        date: r.date,
-        startTime: r.start_time,
-        endTime: r.end_time,
-        status: r.status as AttendanceStatus,
-        markedAt: r.marked_at,
-      }));
+      const sessions: Session[] = reconcilePendingWidgetActions(
+        sessionsRaw.map((r) => ({
+          id: r.id,
+          subjectId: r.subject_id,
+          slotId: r.slot_id,
+          date: r.date,
+          startTime: r.start_time,
+          endTime: r.end_time,
+          status: r.status as AttendanceStatus,
+          markedAt: r.marked_at,
+        }))
+      );
       set({ sessions });
       get().syncWidget();
     } catch (e) {
@@ -271,16 +318,18 @@ export const useAttendanceStore = create<AttendanceStoreState>((set, get) => ({
       const sessionsRaw = expoDb.getAllSync<any>(
         'SELECT * FROM sessions ORDER BY start_time ASC'
       );
-      const sessions: Session[] = sessionsRaw.map((r) => ({
-        id: r.id,
-        subjectId: r.subject_id,
-        slotId: r.slot_id,
-        date: r.date,
-        startTime: r.start_time,
-        endTime: r.end_time,
-        status: r.status as AttendanceStatus,
-        markedAt: r.marked_at,
-      }));
+      const sessions: Session[] = reconcilePendingWidgetActions(
+        sessionsRaw.map((r) => ({
+          id: r.id,
+          subjectId: r.subject_id,
+          slotId: r.slot_id,
+          date: r.date,
+          startTime: r.start_time,
+          endTime: r.end_time,
+          status: r.status as AttendanceStatus,
+          markedAt: r.marked_at,
+        }))
+      );
 
       const holidaysRaw = expoDb.getAllSync<any>('SELECT * FROM holidays');
       const holidays: Holiday[] = holidaysRaw.map((r) => ({

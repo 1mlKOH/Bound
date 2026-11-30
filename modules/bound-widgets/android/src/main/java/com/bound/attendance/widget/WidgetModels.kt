@@ -3,8 +3,10 @@ package com.bound.attendance.widget
 import android.content.Context
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,14 +58,22 @@ data class WidgetSnapshot(
     val subjects: List<WidgetSubjectItem> = emptyList()
 )
 
+data class PendingSessionWrite(
+    val sessionId: String,
+    val status: String?,
+    val markedAt: String?
+)
+
 object WidgetStorage {
     const val AUTO_SUBJECT_ID = "auto"
 
+    private const val TAG = "BoundWidgets"
     private const val PREFS_NAME = "bound_widget_prefs"
     private const val KEY_SNAPSHOT = "snapshot_json"
     private const val KEY_IS_PRO = "is_pro"
     private const val KEY_PINNED_PREFIX = "pinned_subject_"
     private const val KEY_PENDING_PIN = "pending_pin_subject"
+    private const val KEY_PENDING_ACTIONS = "pending_widget_actions"
     private const val DB_NAME = "bound.db"
 
     private fun getPrefs(context: Context): SharedPreferences {
@@ -374,7 +384,108 @@ object WidgetStorage {
         )
     }
 
-    fun updateSessionStatus(context: Context, sessionId: String, targetStatus: String): String? {
+    private fun resolveDatabaseFile(context: Context): File? {
+        // expo-sqlite stores databases in <filesDir>/SQLite/<name> on Android
+        val expoSqliteFile = File(context.filesDir, "SQLite/$DB_NAME")
+        if (expoSqliteFile.exists()) {
+            return expoSqliteFile
+        }
+        val legacyFile = context.getDatabasePath(DB_NAME)
+        if (legacyFile.exists()) {
+            return legacyFile
+        }
+        Log.w(TAG, "Database file not found at ${expoSqliteFile.absolutePath} or ${legacyFile.absolutePath}")
+        return null
+    }
+
+    private fun recordPendingActions(context: Context, writes: List<PendingSessionWrite>) {
+        if (writes.isEmpty()) return
+        val prefs = getPrefs(context)
+        val existingJson = prefs.getString(KEY_PENDING_ACTIONS, null)
+        val merged = linkedMapOf<String, PendingSessionWrite>()
+        if (!existingJson.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(existingJson)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val sid = obj.optString("sessionId", "")
+                    if (sid.isNotEmpty()) {
+                        merged[sid] = PendingSessionWrite(
+                            sessionId = sid,
+                            status = if (obj.isNull("status")) null else obj.optString("status"),
+                            markedAt = if (obj.isNull("markedAt")) null else obj.optString("markedAt")
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to parse existing pending widget actions", e)
+            }
+        }
+        for (w in writes) {
+            merged[w.sessionId] = w
+        }
+        val outArr = JSONArray()
+        for (w in merged.values) {
+            outArr.put(JSONObject().apply {
+                put("sessionId", w.sessionId)
+                put("status", w.status ?: JSONObject.NULL)
+                put("markedAt", w.markedAt ?: JSONObject.NULL)
+            })
+        }
+        prefs.edit().putString(KEY_PENDING_ACTIONS, outArr.toString()).commit()
+    }
+
+    fun consumePendingActionsJson(context: Context): String {
+        val prefs = getPrefs(context)
+        val raw = prefs.getString(KEY_PENDING_ACTIONS, null)
+        if (raw.isNullOrBlank()) return "[]"
+        prefs.edit().remove(KEY_PENDING_ACTIONS).commit()
+        return raw
+    }
+
+    fun persistSessionWritesToSqlite(context: Context, writes: List<PendingSessionWrite>) {
+        if (writes.isEmpty()) return
+        val dbFile = resolveDatabaseFile(context) ?: return
+        var db: SQLiteDatabase? = null
+        try {
+            db = SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READWRITE
+            )
+            try {
+                db.enableWriteAheadLogging()
+            } catch (_: Exception) {
+                // Ignore if already configured
+            }
+            db.rawQuery("PRAGMA busy_timeout = 3000", null)?.close()
+            db.beginTransaction()
+            try {
+                for (w in writes) {
+                    db.execSQL(
+                        "UPDATE sessions SET status = ?, marked_at = ? WHERE id = ?",
+                        arrayOf(w.status, w.markedAt, w.sessionId)
+                    )
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to persist widget session writes to SQLite", e)
+        } finally {
+            try {
+                db?.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun updateSessionStatus(
+        context: Context,
+        sessionId: String,
+        targetStatus: String
+    ): PendingSessionWrite? {
         val snapshot = getSnapshot(context) ?: return null
         val session = snapshot.sessions.find { it.sessionId == sessionId } ?: return null
 
@@ -382,24 +493,9 @@ object WidgetStorage {
         val oldStatus = session.status
         val finalStatus: String? = if (oldStatus == targetStatus) null else targetStatus
         val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
+        val markedAtVal = if (finalStatus != null) nowIso else null
 
-        // 1. Update SQLite bound.db directly for immediate persistence
-        try {
-            val dbFile = context.getDatabasePath(DB_NAME)
-            if (dbFile.exists()) {
-                val db = SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
-                val markedAtVal = if (finalStatus != null) nowIso else null
-                db.execSQL(
-                    "UPDATE sessions SET status = ?, marked_at = ? WHERE id = ?",
-                    arrayOf(finalStatus, markedAtVal, sessionId)
-                )
-                db.close()
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-
-        // 2. Compute attendance deltas for subject stats parity
+        // 1. Compute attendance deltas for subject stats parity
         var attendedDelta = 0
         var absentDelta = 0
         if (oldStatus == "present") attendedDelta-- else if (oldStatus == "absent") absentDelta--
@@ -414,45 +510,27 @@ object WidgetStorage {
             updatedSessions
         )
 
-        saveSnapshotJson(context, serializeSnapshot(nextSnapshot))
-        return finalStatus
+        val write = PendingSessionWrite(sessionId, finalStatus, markedAtVal)
+        // Commit synchronously so immediate Glance redraw sees the new snapshot
+        getPrefs(context).edit().putString(KEY_SNAPSHOT, serializeSnapshot(nextSnapshot)).commit()
+        recordPendingActions(context, listOf(write))
+        return write
     }
 
-    fun batchMarkAllPresent(context: Context): Int {
-        val snapshot = getSnapshot(context) ?: return 0
+    fun batchMarkAllPresent(context: Context): List<PendingSessionWrite> {
+        val snapshot = getSnapshot(context) ?: return emptyList()
         val nowIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).format(Date())
 
         val unmarkedSessions = snapshot.sessions.filter { it.status == null }
-        if (unmarkedSessions.isEmpty()) return 0
+        if (unmarkedSessions.isEmpty()) return emptyList()
 
-        // 1. Update SQLite bound.db
-        try {
-            val dbFile = context.getDatabasePath(DB_NAME)
-            if (dbFile.exists()) {
-                val db = SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
-                db.beginTransaction()
-                try {
-                    for (ses in unmarkedSessions) {
-                        db.execSQL(
-                            "UPDATE sessions SET status = 'present', marked_at = ? WHERE id = ? AND status IS NULL",
-                            arrayOf(nowIso, ses.sessionId)
-                        )
-                    }
-                    db.setTransactionSuccessful()
-                } finally {
-                    db.endTransaction()
-                    db.close()
-                }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-
-        // 2. Compute per-subject present deltas
+        // Compute per-subject present deltas
         val deltas = mutableMapOf<String, Pair<Int, Int>>()
+        val writes = mutableListOf<PendingSessionWrite>()
         for (ses in unmarkedSessions) {
             val prev = deltas[ses.subjectId] ?: Pair(0, 0)
             deltas[ses.subjectId] = Pair(prev.first + 1, prev.second)
+            writes.add(PendingSessionWrite(ses.sessionId, "present", nowIso))
         }
 
         val updatedSessions = snapshot.sessions.map {
@@ -460,7 +538,8 @@ object WidgetStorage {
         }
         val nextSnapshot = applySubjectDeltas(snapshot, deltas, updatedSessions)
 
-        saveSnapshotJson(context, serializeSnapshot(nextSnapshot))
-        return unmarkedSessions.size
+        getPrefs(context).edit().putString(KEY_SNAPSHOT, serializeSnapshot(nextSnapshot)).commit()
+        recordPendingActions(context, writes)
+        return writes
     }
 }

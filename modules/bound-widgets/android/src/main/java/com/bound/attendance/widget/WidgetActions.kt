@@ -72,11 +72,16 @@ class MarkSessionAction : ActionCallback {
             return
         }
 
-        // 2. Perform Toggle Update
-        WidgetStorage.updateSessionStatus(context, sessionId, targetStatus)
+        // 2. Fast synchronous snapshot + pending-queue update in SharedPreferences
+        val pendingWrite = WidgetStorage.updateSessionStatus(context, sessionId, targetStatus)
 
-        // 3. Immediately redraw both Today and Subject Progress widgets
+        // 3. Immediately redraw Today widget for instant visual confirmation
         BoundTodayWidget().update(context, glanceId)
+
+        // 4. Persist to SQLite bound.db and refresh Subject Progress widgets
+        if (pendingWrite != null) {
+            WidgetStorage.persistSessionWritesToSqlite(context, listOf(pendingWrite))
+        }
         try {
             BoundSubjectWidget().updateAll(context)
         } catch (e: Exception) {
@@ -97,11 +102,16 @@ class BatchMarkAction : ActionCallback {
             return
         }
 
-        // 2. Batch Mark Unmarked
-        WidgetStorage.batchMarkAllPresent(context)
+        // 2. Fast synchronous snapshot + pending-queue update in SharedPreferences
+        val writes = WidgetStorage.batchMarkAllPresent(context)
 
-        // 3. Redraw both Today and Subject Progress widgets
+        // 3. Immediately redraw Today widget for instant visual confirmation
         BoundTodayWidget().update(context, glanceId)
+
+        // 4. Persist to SQLite bound.db and refresh Subject Progress widgets
+        if (writes.isNotEmpty()) {
+            WidgetStorage.persistSessionWritesToSqlite(context, writes)
+        }
         try {
             BoundSubjectWidget().updateAll(context)
         } catch (e: Exception) {

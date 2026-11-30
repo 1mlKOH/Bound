@@ -41,7 +41,7 @@ import androidx.glance.unit.ColorProvider
 
 class BoundTodayWidget : GlanceAppWidget() {
 
-    override val sizeMode: SizeMode = SizeMode.Exact
+    override val sizeMode: SizeMode = SizeMode.Single
 
     override fun onCompositionError(
         context: Context,
@@ -355,7 +355,13 @@ class BoundTodayWidget : GlanceAppWidget() {
                                 .fillMaxWidth()
                                 .defaultWeight()
                         ) {
-                            items(snapshot.sessions) { session ->
+                            items(
+                                items = snapshot.sessions,
+                                itemId = {
+                                    (it.sessionId.hashCode().toLong() shl 32) or
+                                        (it.subjectId.hashCode().toLong() and 0xFFFFFFFFL)
+                                }
+                            ) { session ->
                                 val statsIntent = boundDeepLinkIntent(context, "bound://stats/${session.subjectId}")
 
                                 val subjectColorParsed = try {
@@ -451,15 +457,11 @@ class BoundTodayWidget : GlanceAppWidget() {
                                     Spacer(modifier = GlanceModifier.width(6.dp))
 
                                     // Right: Circular Action Buttons (W_BTN_PRESENT & W_BTN_ABSENT)
-                                    // 1. Present Circular Button (34x34dp)
+                                    // 1. Present Circular Button (34x34dp visual inside 40x44dp hit target)
                                     Box(
                                         modifier = GlanceModifier
-                                            .size(34.dp)
-                                            .cornerRadius(999.dp)
-                                            .background(
-                                                if (isPresent) Color(0xFF00BF63)
-                                                else Color(0xFF25262E)
-                                            )
+                                            .width(40.dp)
+                                            .height(44.dp)
                                             .clickable(
                                                 actionRunCallback<MarkSessionAction>(
                                                     actionParametersOf(
@@ -470,24 +472,31 @@ class BoundTodayWidget : GlanceAppWidget() {
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Image(
-                                            provider = ImageProvider(R.drawable.ic_widget_check),
-                                            contentDescription = "Mark Present",
-                                            modifier = GlanceModifier.size(15.dp)
-                                        )
+                                        Box(
+                                            modifier = GlanceModifier
+                                                .size(34.dp)
+                                                .cornerRadius(999.dp)
+                                                .background(
+                                                    if (isPresent) Color(0xFF00BF63)
+                                                    else Color(0xFF25262E)
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Image(
+                                                provider = ImageProvider(R.drawable.ic_widget_check),
+                                                contentDescription = "Mark Present",
+                                                modifier = GlanceModifier.size(15.dp)
+                                            )
+                                        }
                                     }
 
-                                    Spacer(modifier = GlanceModifier.width(6.dp))
+                                    Spacer(modifier = GlanceModifier.width(2.dp))
 
-                                    // 2. Absent Circular Button (34x34dp)
+                                    // 2. Absent Circular Button (34x34dp visual inside 40x44dp hit target)
                                     Box(
                                         modifier = GlanceModifier
-                                            .size(34.dp)
-                                            .cornerRadius(999.dp)
-                                            .background(
-                                                if (isAbsent) Color(0xFFD6336C)
-                                                else Color(0xFF25262E)
-                                            )
+                                            .width(40.dp)
+                                            .height(44.dp)
                                             .clickable(
                                                 actionRunCallback<MarkSessionAction>(
                                                     actionParametersOf(
@@ -498,11 +507,22 @@ class BoundTodayWidget : GlanceAppWidget() {
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Image(
-                                            provider = ImageProvider(R.drawable.ic_widget_close),
-                                            contentDescription = "Mark Absent",
-                                            modifier = GlanceModifier.size(14.dp)
-                                        )
+                                        Box(
+                                            modifier = GlanceModifier
+                                                .size(34.dp)
+                                                .cornerRadius(999.dp)
+                                                .background(
+                                                    if (isAbsent) Color(0xFFD6336C)
+                                                    else Color(0xFF25262E)
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Image(
+                                                provider = ImageProvider(R.drawable.ic_widget_close),
+                                                contentDescription = "Mark Absent",
+                                                modifier = GlanceModifier.size(14.dp)
+                                            )
+                                        }
                                     }
                                 }
 

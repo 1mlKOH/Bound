@@ -4,11 +4,13 @@ import {
   getWidgetProStatus as nativeGetProStatus,
   requestWidgetUpdate as nativeRequestUpdate,
   pinSubjectWidget as nativePinSubjectWidget,
+  consumePendingWidgetActions as nativeConsumePendingWidgetActions,
 } from '../../modules/bound-widgets/index.ts';
 import type {
   BoundWidgetSnapshot,
   BoundWidgetSessionItem,
   BoundWidgetSubjectItem,
+  PendingWidgetAction,
 } from '../../modules/bound-widgets/index.ts';
 import type { Subject, Session, Holiday, Settings, SubjectStats } from '../types/index.ts';
 import {
@@ -160,4 +162,6 @@ export {
   nativeGetProStatus as getWidgetProStatus,
   nativeRequestUpdate as requestWidgetUpdate,
   nativePinSubjectWidget as pinSubjectWidget,
+  nativeConsumePendingWidgetActions as consumePendingWidgetActions,
 };
+export type { PendingWidgetAction };
