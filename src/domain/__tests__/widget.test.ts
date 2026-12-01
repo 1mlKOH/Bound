@@ -164,7 +164,7 @@ test('buildWidgetSnapshot places unmarked sessions at the top and marked session
       targetPct: null,
       baselinePresent: 10,
       baselineAbsent: 2,
-      startDate: null,
+      startDate: '2026-01-01',
       endDate: null,
       archivedAt: null,
       createdAt: '2026-01-01',
