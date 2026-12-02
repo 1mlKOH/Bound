@@ -358,8 +358,8 @@ class BoundTodayWidget : GlanceAppWidget() {
                             items(
                                 items = snapshot.sessions,
                                 itemId = {
-                                    (it.sessionId.hashCode().toLong() shl 32) or
-                                        (it.subjectId.hashCode().toLong() and 0xFFFFFFFFL)
+                                    ((it.sessionId.hashCode().toLong() shl 32) or
+                                        (it.subjectId.hashCode().toLong() and 0xFFFFFFFFL)) and 0x7FFFFFFFFFFFFFFFL
                                 }
                             ) { session ->
                                 val statsIntent = boundDeepLinkIntent(context, "bound://stats/${session.subjectId}")
